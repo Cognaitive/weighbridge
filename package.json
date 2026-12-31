@@ -1,0 +1,21 @@
+{
+  "name": "weighbridge",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Weighbridge monorepo — React portal, Flutter outlet, outlet service",
+  "scripts": {
+    "dev:service": "pnpm --filter outlet-service dev",
+    "dev:portal": "pnpm --filter portal-react dev",
+    "build": "pnpm -r build",
+    "lint": "pnpm -r lint"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "pnpm@9.15.0",
+  "pnpm": {
+    "overrides": {
+      "rollup": "npm:@rollup/wasm-node@4.71.1"
+    }
+  }
+}
