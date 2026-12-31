@@ -22,6 +22,15 @@ import { formatKg, formatRs } from "../lib/format";
 
 type Phase = "first" | "wait" | "second";
 
+type LastRecord = {
+  kind: "IN" | "OUT";
+  serial: string;
+  vehicleNo: string;
+  productName?: string;
+  firstKg?: number;
+  netKg?: number | null;
+};
+
 export default function CabinPage() {
   const navigate = useNavigate();
   const user = getStoredUser<LoginUser>();
@@ -48,6 +57,7 @@ export default function CabinPage() {
   const [closeCash, setCloseCash] = useState("");
   const [safeAmt, setSafeAmt] = useState("");
   const [plateIdx, setPlateIdx] = useState(0);
+  const [lastRecord, setLastRecord] = useState<LastRecord | null>(null);
   const lastCap = useRef<number | null>(null);
   const saving = useRef(false);
 
@@ -96,11 +106,11 @@ export default function CabinPage() {
   }
 
   useEffect(() => {
-    if (!connected || !autoRecord || !stable || readings.length >= 8) return;
+    if (lastRecord || !connected || !autoRecord || !stable || readings.length >= 8) return;
     if (lastCap.current === liveKg) return;
     const id = setTimeout(() => addReading(liveKg), 250);
     return () => clearTimeout(id);
-  }, [connected, autoRecord, stable, liveKg, readings.length]);
+  }, [lastRecord, connected, autoRecord, stable, liveKg, readings.length]);
 
   function saveFirst() {
     if (saving.current) return;
@@ -111,7 +121,14 @@ export default function CabinPage() {
       resetReadings();
       setPhase("wait");
       refresh();
-      flash(`1st weight saved · ${t.serial}. Vehicle on yard — tap it in the queue when it returns for 2nd.`);
+      setLastRecord({
+        kind: "IN",
+        serial: t.serial,
+        vehicleNo: t.vehicleNo,
+        productName: t.productName,
+        firstKg: t.firstWeightKg,
+      });
+      flash(`1st weight recorded · ${t.serial}`);
     } catch (e) {
       flash(e instanceof Error ? e.message : "Failed", false);
     } finally {
@@ -129,7 +146,15 @@ export default function CabinPage() {
       setPhase("first");
       setVehicle("");
       refresh();
-      flash(`2nd weight saved · net ${formatKg(t.netKg)}. Record payment below.`);
+      setLastRecord({
+        kind: "OUT",
+        serial: t.serial,
+        vehicleNo: t.vehicleNo,
+        productName: t.productName,
+        firstKg: t.firstWeightKg,
+        netKg: t.netKg,
+      });
+      flash(`2nd weight recorded · ${t.serial}`);
     } catch (e) {
       flash(e instanceof Error ? e.message : "Failed", false);
     } finally {
@@ -138,10 +163,10 @@ export default function CabinPage() {
   }
 
   useEffect(() => {
-    if (!autoRecord || !ready || saving.current) return;
+    if (lastRecord || !autoRecord || !ready || saving.current) return;
     if (phase === "first" && vehicle.trim()) saveFirst();
     if (phase === "second" && ticketId !== "") saveSecond();
-  }, [autoRecord, ready, phase, vehicle, ticketId]);
+  }, [lastRecord, autoRecord, ready, phase, vehicle, ticketId]);
 
   function pickPending(t: TicketRow) {
     setTicketId(t.id);
@@ -185,6 +210,40 @@ export default function CabinPage() {
 
       <main className="cabin-grid">
         {toast && <p className={`toast-bar ${toast.ok ? "ok" : "err"}`}>{toast.msg}</p>}
+        {lastRecord && (
+          <article className={`record-done record-${lastRecord.kind}`} role="status">
+            <p className="record-kicker">Record ho gaya</p>
+            <h2>{lastRecord.kind === "IN" ? "1st weight saved" : "2nd weight saved"}</h2>
+            <dl className="record-meta">
+              <div>
+                <dt>Slip</dt>
+                <dd>{lastRecord.serial}</dd>
+              </div>
+              <div>
+                <dt>Vehicle</dt>
+                <dd>{lastRecord.vehicleNo}</dd>
+              </div>
+              <div>
+                <dt>{lastRecord.kind === "IN" ? "1st kg" : "Net"}</dt>
+                <dd>{lastRecord.kind === "IN" ? formatKg(lastRecord.firstKg) : formatKg(lastRecord.netKg)}</dd>
+              </div>
+              {lastRecord.productName && (
+                <div>
+                  <dt>Material</dt>
+                  <dd>{lastRecord.productName}</dd>
+                </div>
+              )}
+            </dl>
+            <p className="tip">
+              {lastRecord.kind === "IN"
+                ? "Gaadi yard pe hai. Wapas aaye to queue se tap karke 2nd weight lo."
+                : "Ab neeche payment record karo, phir next vehicle."}
+            </p>
+            <button type="button" className="btn-primary" onClick={() => setLastRecord(null)}>
+              {lastRecord.kind === "IN" ? "OK — wait for 2nd" : "OK — take payment"}
+            </button>
+          </article>
+        )}
         <p className={`flow-banner phase-${phase}`}>{banner}</p>
         <ol className="flow-steps">
           <li className={phase === "first" ? "on" : ""}>1st IN</li>
