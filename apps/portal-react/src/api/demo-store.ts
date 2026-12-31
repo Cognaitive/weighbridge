@@ -8,7 +8,7 @@ import type {
   TicketRow,
 } from "./client";
 
-const KEY = "wb_demo_state_v1";
+const KEY = "wb_demo_state_v2";
 
 export const DEMO_PRODUCTS: Product[] = [
   { id: 1, code: "SCRAP", name: "Scrap" },
@@ -48,14 +48,12 @@ export type DemoState = {
   nextSerial: number;
 };
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
 function seed(): DemoState {
-  const day = today();
-  const firstAt = `${day}T09:12:00.000Z`;
-  const secondAt = `${day}T09:41:00.000Z`;
+  const now = Date.now();
+  const openedAt = new Date(now - 4 * 3600000).toISOString();
+  const firstAt = new Date(now - 3 * 3600000).toISOString();
+  const secondAt = new Date(now - 2.5 * 3600000).toISOString();
+  const cancelledAt = new Date(now - 2 * 3600000).toISOString();
   return {
     nextTicketId: 104,
     nextEntryId: 2,
@@ -63,7 +61,7 @@ function seed(): DemoState {
     shift: {
       id: 1,
       status: "open",
-      openedAt: `${day}T08:00:00.000Z`,
+      openedAt,
       openingFloatPaise: 50000,
       openedByUsername: "manager",
       declaredCashPaise: null,
@@ -132,7 +130,7 @@ function seed(): DemoState {
         cancelReason: "4",
         cancelReasonCode: "4",
         cancelReasonLabel: "Did not come for second weight",
-        cancelledAt: `${day}T10:05:00.000Z`,
+        cancelledAt,
         ownerSummary: "Cancelled — Did not come for second weight",
         reprintCount: 0,
       },
