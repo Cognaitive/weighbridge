@@ -322,7 +322,7 @@ export default function OwnerDashboardPage() {
       <main className="app-main">
         {isDemoToken(token) && (
           <div className="notice banner-warn" role="status">
-            Demo data for testing. Cabin weighing stays on the local PC.
+            Live demo — weigh in Cabin (operator/manager), then reports land here. Same tickets for all three logins.
           </div>
         )}
         {retention?.showNotice && retention.message && (

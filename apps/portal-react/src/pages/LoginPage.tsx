@@ -16,16 +16,12 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const { token, user: account } = await login(user, pass);
-      if (account.role !== "owner") {
-        if (isDemoToken(token)) {
-          setError("Operator and manager sign in on the cabin PC at http://localhost:3100/cabin");
-          return;
-        }
+      if (account.role !== "owner" && !isDemoToken(token)) {
         window.location.assign(CABIN_URL);
         return;
       }
       saveSession(token, account);
-      navigate("/");
+      navigate(account.role === "owner" ? "/" : "/cabin");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Login failed");
     } finally {

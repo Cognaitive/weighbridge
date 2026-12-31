@@ -1,45 +1,24 @@
-import { useEffect } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { CABIN_URL, type LoginUser } from "./api/client";
+import { type LoginUser } from "./api/client";
 import { getStoredUser, getToken } from "./auth/storage";
-import OwnerDashboardPage from "./pages/OwnerDashboardPage";
+import CabinPage from "./pages/CabinPage";
 import LoginPage from "./pages/LoginPage";
+import OwnerDashboardPage from "./pages/OwnerDashboardPage";
 
-function Protected({ children }: { children: React.ReactNode }) {
+function RoleHome() {
   if (!getToken()) return <Navigate to="/login" replace />;
-  return children;
-}
-
-function OwnerOnly({ children }: { children: React.ReactNode }) {
   const user = getStoredUser<LoginUser>();
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role !== "owner") {
-    return <Away to={CABIN_URL} />;
-  }
-  return children;
-}
-
-function Away({ to }: { to: string }) {
-  useEffect(() => {
-    window.location.assign(to);
-  }, [to]);
-  return null;
+  if (user.role === "owner") return <OwnerDashboardPage />;
+  return <CabinPage />;
 }
 
 export default function App() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/"
-        element={
-          <Protected>
-            <OwnerOnly>
-              <OwnerDashboardPage />
-            </OwnerOnly>
-          </Protected>
-        }
-      />
+      <Route path="/cabin" element={<RoleHome />} />
+      <Route path="/" element={<RoleHome />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

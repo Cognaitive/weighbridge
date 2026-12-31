@@ -1,4 +1,19 @@
-import { demoLogin, demoOwnerDashboard, demoShiftView, demoUnavailable, isDemoToken } from "./demo";
+import { LIVE_DEMO, demoLogin, isDemoToken } from "./demo";
+import {
+  DEMO_PRODUCTS,
+  demoCancel,
+  demoCloseShift,
+  demoDelete,
+  demoExportCsv,
+  demoOpenShift,
+  demoOwnerDashboard,
+  demoPatch,
+  demoRecharge,
+  demoReprint,
+  demoShiftView,
+  demoTransferSafe,
+  loadDemoState,
+} from "./demo-store";
 
 /** Empty = Vite proxy to outlet-service :3100 (avoids CORS). */
 const API_BASE = import.meta.env.VITE_API_URL ?? "";
@@ -16,6 +31,10 @@ export type OwnerPeriod = "today" | "yesterday" | "last3" | "last7" | "last15";
 
 export async function login(username: string, password: string) {
   const demo = demoLogin(username.trim(), password);
+  if (LIVE_DEMO) {
+    if (!demo) throw new Error("Invalid credentials");
+    return demo;
+  }
   try {
     const res = await fetch(`${API_BASE}/auth/login`, {
       method: "POST",
@@ -154,7 +173,16 @@ export async function fetchOwnerDashboard(token: string, period: OwnerPeriod = "
 }
 
 export async function downloadOwnerExport(token: string, period: OwnerPeriod = "last15") {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    const blob = demoExportCsv(period);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `weighbridge-${period}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    return;
+  }
   const res = await fetch(`${API_BASE}/dashboard/owner/export?period=${period}`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -169,7 +197,10 @@ export async function downloadOwnerExport(token: string, period: OwnerPeriod = "
 }
 
 export async function deleteTicket(token: string, id: number) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    demoDelete(id);
+    return { ok: true };
+  }
   const res = await fetch(`${API_BASE}/tickets/${id}`, {
     method: "DELETE",
     headers: { Authorization: `Bearer ${token}` },
@@ -182,7 +213,10 @@ export async function deleteTicket(token: string, id: number) {
 }
 
 export async function cancelTicketApi(token: string, id: number, reason: string) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    demoCancel(id, reason);
+    return { ok: true };
+  }
   const res = await fetch(`${API_BASE}/tickets/${id}/cancel`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -196,13 +230,7 @@ export async function cancelTicketApi(token: string, id: number, reason: string)
 }
 
 export async function fetchProducts(token: string) {
-  if (isDemoToken(token)) {
-    return [
-      { id: 1, code: "SCRAP", name: "Scrap" },
-      { id: 2, code: "LOHA", name: "Loha" },
-      { id: 3, code: "PARCHUN", name: "Parchun" },
-    ];
-  }
+  if (isDemoToken(token)) return DEMO_PRODUCTS;
   const res = await fetch(`${API_BASE}/masters/products`, {
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -216,7 +244,7 @@ export async function patchTicketApi(
   id: number,
   body: { vehicleNo?: string; productId?: number },
 ) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) return demoPatch(id, body);
   const res = await fetch(`${API_BASE}/tickets/${id}`, {
     method: "PATCH",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -273,14 +301,17 @@ export async function fetchShiftCurrent(token: string) {
 }
 
 export async function fetchRecentClosedShifts(token: string) {
-  if (isDemoToken(token)) return { shifts: [] as ShiftRecord[] };
+  if (isDemoToken(token)) return { shifts: loadDemoState().closedShifts };
   const res = await fetch(`${API_BASE}/shifts/recent`, { headers: { Authorization: `Bearer ${token}` } });
   if (!res.ok) throw new Error("Failed to load shift history");
   return res.json() as Promise<{ shifts: ShiftRecord[] }>;
 }
 
 export async function openShiftApi(token: string, openingFloatPaise: number) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    demoOpenShift(openingFloatPaise, "owner");
+    return { ok: true };
+  }
   const res = await fetch(`${API_BASE}/shifts/open`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -294,7 +325,7 @@ export async function openShiftApi(token: string, openingFloatPaise: number) {
 }
 
 export async function closeShiftApi(token: string, declaredCashPaise: number, notes?: string) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) return demoCloseShift(declaredCashPaise, "owner");
   const res = await fetch(`${API_BASE}/shifts/close`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -312,7 +343,10 @@ export async function closeShiftApi(token: string, declaredCashPaise: number, no
 }
 
 export async function rechargeDrawerApi(token: string, amountPaise: number, note?: string) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    demoRecharge(amountPaise, "owner", note);
+    return { ok: true };
+  }
   const res = await fetch(`${API_BASE}/shifts/recharge`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -326,7 +360,10 @@ export async function rechargeDrawerApi(token: string, amountPaise: number, note
 }
 
 export async function transferToSafeApi(token: string, amountPaise: number, note?: string) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    demoTransferSafe(amountPaise, "owner", note);
+    return { ok: true };
+  }
   const res = await fetch(`${API_BASE}/shifts/transfer-safe`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -340,7 +377,10 @@ export async function transferToSafeApi(token: string, amountPaise: number, note
 }
 
 export async function reprintTicketApi(token: string, id: number) {
-  if (isDemoToken(token)) demoUnavailable();
+  if (isDemoToken(token)) {
+    demoReprint(id);
+    return { ok: true };
+  }
   const res = await fetch(`${API_BASE}/tickets/${id}/reprint`, {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
