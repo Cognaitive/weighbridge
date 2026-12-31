@@ -13,6 +13,7 @@ import {
   type Product,
   type TicketRow,
 } from "../api/client";
+import { isDemoToken } from "../api/demo";
 import { clearSession, getStoredUser, getToken } from "../auth/storage";
 import { formatKg, formatRs, formatWhen } from "../lib/format";
 import OwnerShiftPanel from "../components/OwnerShiftPanel";
@@ -319,6 +320,11 @@ export default function OwnerDashboardPage() {
       </header>
 
       <main className="app-main">
+        {isDemoToken(token) && (
+          <div className="notice banner-warn" role="status">
+            Demo data for testing. Cabin weighing stays on the local PC.
+          </div>
+        )}
         {retention?.showNotice && retention.message && (
           <div className="notice banner-warn" role="status">
             <strong>Data retention:</strong> {retention.message} Days{" "}
