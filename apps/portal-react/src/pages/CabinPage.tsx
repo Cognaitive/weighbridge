@@ -78,15 +78,12 @@ export default function CabinPage() {
       flash("Connect live scale first", false);
       return;
     }
-    setReadings((r) => [...r, liveKg].slice(-12));
-  }
-
-  useEffect(() => {
-    if (connected && stable && readings.length < 8) {
-      const id = setTimeout(() => setReadings((r) => (r.length < 8 ? [...r, liveKg] : r)), 200);
-      return () => clearTimeout(id);
+    if (readings.length >= 8) {
+      flash("8 readings already captured");
+      return;
     }
-  }, [connected, stable, liveKg, readings.length]);
+    setReadings((r) => (r.length >= 8 ? r : [...r, liveKg]));
+  }
 
   function logout() {
     clearSession();
@@ -120,29 +117,24 @@ export default function CabinPage() {
           <div className={`live-value ${stable ? "stable" : ""}`}>
             {connected ? `${liveKg.toLocaleString()} kg${stable ? " ✓" : ""}` : "— kg"}
           </div>
-          <p className="live-meta">Need 8 stable readings per save (within 10 kg)</p>
-        </section>
-
-        <section className="panel">
-          <h2>
-            <span className="step">1</span> Connect &amp; capture
-          </h2>
-          <div className="row2">
+          <p className="live-meta">8 readings · each within 10 kg · DharamKanta match</p>
+          <div className="reading-slots" aria-label="Eight scale readings">
+            {Array.from({ length: 8 }, (_, i) => (
+              <div key={i} className={`reading-slot ${readings[i] != null ? "filled" : ""}`}>
+                <span>{i + 1}/8</span>
+                <strong>{readings[i] != null ? `${readings[i]} kg` : "—"}</strong>
+              </div>
+            ))}
+          </div>
+          <div className="row2" style={{ marginTop: "1rem", marginBottom: 0 }}>
             <button type="button" className="btn-secondary" onClick={() => setConnected(true)}>
               Connect live
             </button>
             <button type="button" className="btn-secondary" onClick={addReading}>
-              Add reading
+              Add reading ({readings.length}/8)
             </button>
           </div>
-          <div className="readings">
-            {readings.map((kg, i) => (
-              <span key={`${kg}-${i}`} className="reading-chip">
-                {kg} kg
-              </span>
-            ))}
-          </div>
-          <p className="tip">{ready ? "8 readings ready" : `${readings.length}/8 captured`}</p>
+          <p className="tip">{ready ? "8 readings ready to save" : `${readings.length} of 8 captured — tap Add reading`}</p>
         </section>
 
         <section className="panel">

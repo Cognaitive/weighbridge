@@ -100,7 +100,7 @@ class _WeighScreenState extends State<WeighScreen> {
   }
 
   void _capture() {
-    if (_liveKg == null) return;
+    if (_liveKg == null || _readings.length >= 8) return;
     setState(() => _readings.add(_liveKg!));
   }
 
@@ -238,8 +238,39 @@ class _WeighScreenState extends State<WeighScreen> {
             ),
           _step('1', 'Scale', [
             Text('Live: ${_liveKg ?? '—'} kg${_stable ? ' ✓' : ''}', style: Theme.of(context).textTheme.headlineSmall),
+            const SizedBox(height: 8),
+            const Text('8 readings · within 10 kg'),
+            const SizedBox(height: 8),
+            GridView.count(
+              crossAxisCount: 4,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 1.4,
+              children: List.generate(8, (i) {
+                final filled = i < _readings.length;
+                return DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: filled ? const Color(0xFFE0F2FE) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: filled ? const Color(0xFF7DD3FC) : const Color(0xFFCBD5E1)),
+                  ),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text('${i + 1}/8', style: const TextStyle(fontSize: 11, color: Color(0xFF64748B))),
+                      Text(filled ? '${_readings[i]} kg' : '—', style: const TextStyle(fontWeight: FontWeight.w700)),
+                    ],
+                  ),
+                );
+              }),
+            ),
             FilledButton(onPressed: _connectScale, child: const Text('Connect live weight')),
-            FilledButton(onPressed: _capture, child: Text('Add reading (${_readings.length}/8)')),
+            FilledButton(
+              onPressed: _readings.length >= 8 ? null : _capture,
+              child: Text('Add reading (${_readings.length}/8)'),
+            ),
           ]),
           _step('2', 'First weight (IN)', [
             TextField(controller: _vehicle, decoration: const InputDecoration(labelText: 'Vehicle')),

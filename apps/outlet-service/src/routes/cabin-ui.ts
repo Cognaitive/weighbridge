@@ -56,7 +56,11 @@ input:focus,select:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
 .step{background:var(--brand);color:#fff;min-width:1.6rem;height:1.6rem;border-radius:8px;display:inline-grid;place-items:center;font-size:.8rem;font-weight:700}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:.5rem}
 .row2 .btn-primary,.row2 .btn-secondary{margin-bottom:0}
-.readings{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
+.reading-slots{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem;margin-top:1rem}
+.reading-slot{border:1px dashed #cbd5e1;border-radius:10px;padding:.55rem .3rem;background:#f8fafc}
+.reading-slot span{display:block;font-size:.7rem;color:var(--muted);font-weight:600}
+.reading-slot strong{display:block;margin-top:.15rem;font-size:.95rem}
+.reading-slot.filled{border-style:solid;border-color:#7dd3fc;background:#e0f2fe}
 .chip{background:#e0f2fe;color:#0369a1;padding:.25rem .55rem;border-radius:999px;font-size:.8rem;font-weight:600}
 .check-row{display:flex;align-items:center;gap:.5rem;font-size:.88rem;color:var(--muted);margin:.35rem 0 .75rem;font-weight:500}
 .check-row input{width:auto;margin:0}
@@ -102,7 +106,8 @@ input:focus,select:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
     <section class="live-card">
       <div class="live-meta" id="scaleSrc">Scale</div>
       <div class="live-value" id="live">— kg</div>
-      <p class="live-meta">Need 8 stable readings per save (within 10 kg)</p>
+      <p class="live-meta">8 readings · each within 10 kg · DharamKanta match</p>
+      <div class="reading-slots" id="slots"></div>
     </section>
     <section class="panel">
       <h2><span class="step">1</span> Connect &amp; capture</h2>
@@ -110,8 +115,7 @@ input:focus,select:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
         <button type="button" class="btn-secondary" id="btnWs">Connect live</button>
         <button type="button" class="btn-secondary" id="btnCap">Add reading</button>
       </div>
-      <label class="check-row"><input type="checkbox" id="autoStable"/> Auto-capture when stable</label>
-      <div class="readings" id="chips"></div>
+      <label class="check-row"><input type="checkbox" id="autoStable"/> Auto-capture when stable (fills all 8)</label>
     </section>
     <section class="panel">
       <h2><span class="step">2</span> First weight (IN)</h2>
@@ -178,10 +182,24 @@ input:focus,select:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
   </div>
 </div>
 <script>
+const $=id=>document.getElementById(id);
 const S={token:localStorage.getItem('wb_token')||'',readings:[],ws:null,ticketId:null,role:'',lastCapKg:null,lastPlateAutoAt:0};
+const NEED=8;
+function renderSlots(){
+  $('slots').innerHTML=Array.from({length:NEED},(_,i)=>{
+    const v=S.readings[i];
+    return '<div class="reading-slot'+(v!=null?' filled':'')+'"><span>'+(i+1)+'/8</span><strong>'+(v!=null?v+' kg':'—')+'</strong></div>';
+  }).join('');
+}
+function pushReading(kg){
+  if(S.readings.length>=NEED){toast('8 readings already captured',true);return;}
+  S.readings.push(kg);
+  renderSlots();
+  if(S.readings.length>=NEED) toast('8 readings ready',true);
+}
+function clearReadings(){ S.readings=[]; renderSlots(); }
 let activityClearTimer=null;
 const ACTIVITY_HOLD_MS=6500;
-const $=id=>document.getElementById(id);
 const activityEmptyHtml='<p class="activity-empty" id="activityEmpty">Latest result shows here (IN, then OUT/print), then clears for the next vehicle.</p>';
 function clearActivity(){
   if(activityClearTimer){clearTimeout(activityClearTimer);activityClearTimer=null;}
@@ -299,33 +317,32 @@ if(S.token){
 }
 fetch('/weight/status').then(r=>r.json()).then(s=>{$('scaleSrc').textContent='Scale: '+(s.useMock?'mock':'serial')+(s.scalePort?' · '+s.scalePort:'');}).catch(()=>{});
 $('btnLogout').onclick=()=>{localStorage.removeItem('wb_token');location.reload();};
-$('btnWs').onclick=()=>{ if(S.ws)S.ws.close(); S.readings=[];$('chips').innerHTML=''; S.lastCapKg=null;
+renderSlots();
+$('btnWs').onclick=()=>{ if(S.ws)S.ws.close(); clearReadings(); S.lastCapKg=null;
   const p=location.protocol==='https:'?'wss:':'ws:'; S.ws=new WebSocket(p+'//'+location.host+'/weight/live');
   toast('Live weight connected',true);
   S.ws.onmessage=e=>{const d=JSON.parse(e.data);$('live').textContent=d.kg+' kg'+(d.stable?' ✓':'');
     $('live').style.color=d.stable?'#166534':'#1e4d7b';
     $('scaleSrc').textContent='Source: '+(d.source||'?')+(d.port?' · '+d.port:'');
-    if($('autoStable').checked&&d.stable&&d.kg!=null&&S.readings.length<8&&d.kg!==S.lastCapKg){
-      S.lastCapKg=d.kg; S.readings.push(d.kg);
-      const s=document.createElement('span'); s.className='chip'; s.textContent=d.kg+' kg'; $('chips').appendChild(s);
+    if($('autoStable').checked&&d.stable&&d.kg!=null&&S.readings.length<NEED&&d.kg!==S.lastCapKg){
+      S.lastCapKg=d.kg; pushReading(d.kg);
     }
     if(d.stable) maybeAutoPlate();
   }; };
 $('btnReadPlate').onclick=()=>readPlateFromCam(true);
 $('btnCap').onclick=()=>{const n=parseInt($('live').textContent,10); if(isNaN(n)){toast('No weight on display',false);return;}
-  S.readings.push(n); const s=document.createElement('span'); s.className='chip'; s.textContent=n+' kg'; $('chips').appendChild(s);
-  if(S.readings.length>=8) toast('8 readings ready',true);};
-$('btnFirst').onclick=async()=>{ if(S.readings.length<8){toast('Need 8 readings',false);return;}
+  pushReading(n);};
+$('btnFirst').onclick=async()=>{ if(S.readings.length<NEED){toast('Need 8 readings',false);return;}
   const r=await fetch('/tickets/first',{method:'POST',headers:auth(),body:JSON.stringify({
     vehicleNo:$('veh').value,productId:Number($('prod').value),weightKg:S.readings.at(-1),readings:S.readings})});
   const j=await r.json();
   if(j.error){toast(j.error,false);activity('err','IN failed',j.error,9000);return;}
-  S.ticketId=j.ticket.id;$('tid').value=j.ticket.id;S.readings=[];$('chips').innerHTML='';
+  S.ticketId=j.ticket.id;$('tid').value=j.ticket.id;clearReadings();
   await refreshPending();
   toast('First weight saved · '+j.ticket.serial,true);
   activity('in','IN saved',j.ticket.serial+' · '+j.ticket.vehicleNo+' · '+j.ticket.firstWeightKg+' kg\\n'+j.ticket.productName);
 };
-$('btnSecond').onclick=async()=>{ if(S.readings.length<8){toast('Need 8 readings',false);return;}
+$('btnSecond').onclick=async()=>{ if(S.readings.length<NEED){toast('Need 8 readings',false);return;}
   const id=$('tid').value||S.ticketId;
   const r=await fetch('/tickets/'+id+'/second',{method:'POST',headers:auth(),body:JSON.stringify({
     weightKg:S.readings.at(-1),readings:S.readings,driverStatedTare:$('dst').checked})});
@@ -333,7 +350,7 @@ $('btnSecond').onclick=async()=>{ if(S.readings.length<8){toast('Need 8 readings
   if(j.error){toast(j.error,false);activity('err','OUT failed',j.error,9000);return;}
   toast('OUT saved · net '+(j.ticket.netKg||'?')+' kg',true);
   activity('out','OUT saved',j.ticket.serial+' · net '+(j.ticket.netKg||'?')+' kg\\nRecord payment in step 4, then print.');
-  S.readings=[];$('chips').innerHTML=''; await refreshPending(); await loadPaySuggest();};
+  clearReadings(); await refreshPending(); await loadPaySuggest();};
 $('btnPay').onclick=async()=>{
   const id=$('tid').value||S.ticketId; if(!id){toast('Select completed ticket',false);return;}
   const r=await fetch('/tickets/'+id+'/payment',{method:'POST',headers:auth(),body:JSON.stringify({
