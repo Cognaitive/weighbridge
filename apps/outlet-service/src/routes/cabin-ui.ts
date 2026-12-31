@@ -115,7 +115,7 @@ input:focus,select:focus{outline:2px solid #93c5fd;border-color:#60a5fa}
         <button type="button" class="btn-secondary" id="btnWs">Connect live</button>
         <button type="button" class="btn-secondary" id="btnCap">Add reading</button>
       </div>
-      <label class="check-row"><input type="checkbox" id="autoStable"/> Auto-capture when stable (fills all 8)</label>
+      <label class="check-row"><input type="checkbox" id="autoStable" checked/> Auto-record when stable (fills all 8)</label>
     </section>
     <section class="panel">
       <h2><span class="step">2</span> First weight (IN)</h2>

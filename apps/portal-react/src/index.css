@@ -694,6 +694,70 @@ input:focus {
   gap: 1rem;
 }
 
+.flow-banner {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  font-size: 0.92rem;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+}
+
+.flow-banner.phase-wait {
+  background: #fffbeb;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.flow-banner.phase-second {
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+  color: #065f46;
+}
+
+.flow-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.flow-steps li {
+  text-align: center;
+  padding: 0.45rem 0.3rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #f8fafc;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.flow-steps li.on {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin: 0.85rem 0 0;
+  font-weight: 500;
+}
+
+.check-row input {
+  width: auto;
+  margin: 0;
+}
+
 .live-card {
   background: var(--surface);
   border-radius: var(--radius);

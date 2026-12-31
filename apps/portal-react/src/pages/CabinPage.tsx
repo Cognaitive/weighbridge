@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { LoginUser, TicketRow } from "../api/client";
 import {
@@ -20,6 +20,8 @@ import {
 import { clearSession, getStoredUser } from "../auth/storage";
 import { formatKg, formatRs } from "../lib/format";
 
+type Phase = "first" | "wait" | "second";
+
 export default function CabinPage() {
   const navigate = useNavigate();
   const user = getStoredUser<LoginUser>();
@@ -29,6 +31,8 @@ export default function CabinPage() {
   const [liveKg, setLiveKg] = useState(12480);
   const [stable, setStable] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [autoRecord, setAutoRecord] = useState(true);
+  const [phase, setPhase] = useState<Phase>("first");
   const [readings, setReadings] = useState<number[]>([]);
   const [vehicle, setVehicle] = useState("");
   const [productId, setProductId] = useState(1);
@@ -44,10 +48,12 @@ export default function CabinPage() {
   const [closeCash, setCloseCash] = useState("");
   const [safeAmt, setSafeAmt] = useState("");
   const [plateIdx, setPlateIdx] = useState(0);
+  const lastCap = useRef<number | null>(null);
+  const saving = useRef(false);
 
   function flash(msg: string, ok = true) {
     setToast({ msg, ok });
-    setTimeout(() => setToast(null), 3500);
+    setTimeout(() => setToast(null), 4000);
   }
 
   function refresh() {
@@ -58,37 +64,105 @@ export default function CabinPage() {
     else setShiftText(`Shift #${view.shift.id} · expected ${formatRs(view.drawer?.expectedCashPaise ?? 0)}`);
   }
 
+  function resetReadings() {
+    lastCap.current = null;
+    setReadings([]);
+  }
+
   useEffect(() => {
     refresh();
+    setConnected(true);
   }, []);
 
   useEffect(() => {
     if (!connected) return;
     const t = setInterval(() => {
-      setLiveKg((k) => Math.max(200, k + Math.round((Math.random() - 0.5) * 8)));
-      setStable(Math.random() > 0.35);
-    }, 350);
+      setLiveKg((k) => Math.max(200, k + Math.round((Math.random() - 0.5) * 6)));
+      setStable(Math.random() > 0.22);
+    }, 400);
     return () => clearInterval(t);
   }, [connected]);
 
   const ready = useMemo(() => readingsStable(readings), [readings]);
 
-  function addReading() {
+  function addReading(kg = liveKg) {
     if (!connected) {
       flash("Connect live scale first", false);
       return;
     }
-    if (readings.length >= 8) {
-      flash("8 readings already captured");
-      return;
+    if (readings.length >= 8) return;
+    lastCap.current = kg;
+    setReadings((r) => (r.length >= 8 ? r : [...r, kg]));
+  }
+
+  useEffect(() => {
+    if (!connected || !autoRecord || !stable || readings.length >= 8) return;
+    if (lastCap.current === liveKg) return;
+    const id = setTimeout(() => addReading(liveKg), 250);
+    return () => clearTimeout(id);
+  }, [connected, autoRecord, stable, liveKg, readings.length]);
+
+  function saveFirst() {
+    if (saving.current) return;
+    saving.current = true;
+    try {
+      const t = demoFirstWeight({ vehicleNo: vehicle, productId, readings, username });
+      setTicketId(t.id);
+      resetReadings();
+      setPhase("wait");
+      refresh();
+      flash(`1st weight saved · ${t.serial}. Vehicle on yard — tap it in the queue when it returns for 2nd.`);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Failed", false);
+    } finally {
+      saving.current = false;
     }
-    setReadings((r) => (r.length >= 8 ? r : [...r, liveKg]));
+  }
+
+  function saveSecond() {
+    if (saving.current || ticketId === "") return;
+    saving.current = true;
+    try {
+      const t = demoSecondWeight({ ticketId, readings });
+      setPayAmt(String(((t.netKg ?? 0) * 50) / 100));
+      resetReadings();
+      setPhase("first");
+      setVehicle("");
+      refresh();
+      flash(`2nd weight saved · net ${formatKg(t.netKg)}. Record payment below.`);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Failed", false);
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  useEffect(() => {
+    if (!autoRecord || !ready || saving.current) return;
+    if (phase === "first" && vehicle.trim()) saveFirst();
+    if (phase === "second" && ticketId !== "") saveSecond();
+  }, [autoRecord, ready, phase, vehicle, ticketId]);
+
+  function pickPending(t: TicketRow) {
+    setTicketId(t.id);
+    setVehicle(t.vehicleNo);
+    if (t.productId) setProductId(t.productId);
+    resetReadings();
+    setPhase("second");
+    flash(`2nd weight for ${t.vehicleNo} — stand on scale, 8 readings auto-record`);
   }
 
   function logout() {
     clearSession();
     navigate("/login");
   }
+
+  const banner =
+    phase === "first"
+      ? "1st weight (IN): empty / incoming vehicle. 8 readings auto-record, then first weight saves."
+      : phase === "wait"
+        ? "1st done. Vehicle left the yard. Jab wapas aaye, On-yard queue se tap karo — phir 2nd weight."
+        : "2nd weight (OUT): same vehicle loaded. 8 readings auto-record, then OUT saves.";
 
   return (
     <div className="app-layout">
@@ -111,13 +185,19 @@ export default function CabinPage() {
 
       <main className="cabin-grid">
         {toast && <p className={`toast-bar ${toast.ok ? "ok" : "err"}`}>{toast.msg}</p>}
+        <p className={`flow-banner phase-${phase}`}>{banner}</p>
+        <ol className="flow-steps">
+          <li className={phase === "first" ? "on" : ""}>1st IN</li>
+          <li className={phase === "wait" ? "on" : ""}>On yard</li>
+          <li className={phase === "second" ? "on" : ""}>2nd OUT</li>
+        </ol>
 
         <section className="live-card">
-          <div className="live-meta">{connected ? "Scale: mock · demo" : "Scale disconnected"}</div>
+          <div className="live-meta">{connected ? "Scale: mock · auto-record on" : "Scale disconnected"}</div>
           <div className={`live-value ${stable ? "stable" : ""}`}>
             {connected ? `${liveKg.toLocaleString()} kg${stable ? " ✓" : ""}` : "— kg"}
           </div>
-          <p className="live-meta">8 readings · each within 10 kg · DharamKanta match</p>
+          <p className="live-meta">8 auto readings · each within 10 kg</p>
           <div className="reading-slots" aria-label="Eight scale readings">
             {Array.from({ length: 8 }, (_, i) => (
               <div key={i} className={`reading-slot ${readings[i] != null ? "filled" : ""}`}>
@@ -126,50 +206,47 @@ export default function CabinPage() {
               </div>
             ))}
           </div>
-          <div className="row2" style={{ marginTop: "1rem", marginBottom: 0 }}>
+          <label className="check-row">
+            <input type="checkbox" checked={autoRecord} onChange={(e) => setAutoRecord(e.target.checked)} />
+            Auto-record when stable (fills all 8, then saves)
+          </label>
+          <div className="row2" style={{ marginTop: "0.75rem", marginBottom: 0 }}>
             <button type="button" className="btn-secondary" onClick={() => setConnected(true)}>
               Connect live
             </button>
-            <button type="button" className="btn-secondary" onClick={addReading}>
+            <button type="button" className="btn-secondary" onClick={() => addReading()}>
               Add reading ({readings.length}/8)
             </button>
           </div>
-          <p className="tip">{ready ? "8 readings ready to save" : `${readings.length} of 8 captured — tap Add reading`}</p>
+          <p className="tip">
+            {ready ? "8 readings ready" : autoRecord ? `${readings.length} of 8 auto-recording…` : `${readings.length} of 8 — tap Add reading`}
+          </p>
         </section>
 
         <section className="panel">
           <h2>
-            <span className="step">2</span> First weight (IN)
+            <span className="step">1</span> First weight (IN)
           </h2>
+          <p className="tip">Naya vehicle aaye to plate/vehicle bharo. 8 readings khud fill hongi, 1st save ho jayega.</p>
           <div className="row2">
             <button
               type="button"
               className="btn-secondary"
               onClick={() => {
-                const plate = MOCK_PLATES[plateIdx % MOCK_PLATES.length];
+                const busy = new Set(loadDemoState().tickets.filter((t) => t.status === "IN").map((t) => t.vehicleNo));
+                const pool = MOCK_PLATES.filter((p) => !busy.has(p));
+                const plate = (pool[plateIdx % Math.max(pool.length, 1)] ?? `TEMP${Date.now() % 10000}`).toUpperCase();
                 setPlateIdx((n) => n + 1);
                 setVehicle(plate);
-                flash(`Plate: ${plate} (camera demo)`);
+                setPhase("first");
+                resetReadings();
+                flash(`Plate: ${plate} — stand on scale for 1st weight`);
               }}
             >
               Read plate from camera
             </button>
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={() => {
-                const t = loadDemoState().tickets.find(
-                  (x) => x.status === "IN" && x.vehicleNo === vehicle.trim().toUpperCase(),
-                );
-                if (!t) {
-                  flash("No pending ticket for this vehicle", false);
-                  return;
-                }
-                setTicketId(t.id);
-                flash(`Pending ${t.serial}`);
-              }}
-            >
-              Find pending
+            <button type="button" className="btn-secondary" onClick={() => { setPhase("first"); resetReadings(); }}>
+              New 1st weight
             </button>
           </div>
           <label>
@@ -186,56 +263,42 @@ export default function CabinPage() {
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => {
-              try {
-                const t = demoFirstWeight({ vehicleNo: vehicle, productId, readings, username });
-                setTicketId(t.id);
-                setReadings([]);
-                refresh();
-                flash(`First weight saved · ${t.serial}`);
-              } catch (e) {
-                flash(e instanceof Error ? e.message : "Failed", false);
-              }
-            }}
-          >
+          <button type="button" className="btn-primary" onClick={saveFirst}>
             Save first weight
           </button>
         </section>
 
         <section className="panel">
           <h2>
-            <span className="step">3</span> Second weight (OUT)
+            <span className="step">2</span> Second weight (OUT)
           </h2>
+          <p className="tip">
+            Wahi gaadi loaded wapas aaye → queue se tap karo → 8 readings auto → OUT. Ticket field khali mat chhodo.
+          </p>
+          <ul className="pending">
+            {pending.length === 0 && <li className="empty">No vehicles waiting for 2nd weight</li>}
+            {pending.map((t) => (
+              <li key={t.id} className={ticketId === t.id ? "active" : ""} onClick={() => pickPending(t)}>
+                <strong>{t.vehicleNo}</strong>
+                <br />
+                <span>
+                  {t.serial} · 1st {t.firstWeightKg} kg · tap for 2nd
+                </span>
+              </li>
+            ))}
+          </ul>
           <label>
-            Ticket
-            <input value={ticketId} onChange={(e) => setTicketId(e.target.value ? Number(e.target.value) : "")} placeholder="From queue" />
+            Selected ticket
+            <input value={ticketId} readOnly placeholder="Tap a vehicle above" />
           </label>
-          <button
-            type="button"
-            className="btn-primary"
-            onClick={() => {
-              try {
-                if (ticketId === "") throw new Error("Select a pending ticket");
-                const t = demoSecondWeight({ ticketId, readings });
-                setPayAmt(String(((t.netKg ?? 0) * 50) / 100));
-                setReadings([]);
-                refresh();
-                flash(`OUT complete · net ${formatKg(t.netKg)}`);
-              } catch (e) {
-                flash(e instanceof Error ? e.message : "Failed", false);
-              }
-            }}
-          >
+          <button type="button" className="btn-primary" onClick={saveSecond}>
             Complete OUT
           </button>
         </section>
 
         <section className="panel">
           <h2>
-            <span className="step">4</span> Payment &amp; shift
+            <span className="step">3</span> Payment &amp; shift
           </h2>
           <label>
             Opening float (Rs)
@@ -342,28 +405,8 @@ export default function CabinPage() {
 
         <section className="panel">
           <h2>
-            <span className="step">5</span> Queue &amp; corrections
+            <span className="step">4</span> Corrections
           </h2>
-          <ul className="pending">
-            {pending.length === 0 && <li className="empty">No vehicles waiting for second weight</li>}
-            {pending.map((t) => (
-              <li
-                key={t.id}
-                className={ticketId === t.id ? "active" : ""}
-                onClick={() => {
-                  setTicketId(t.id);
-                  setVehicle(t.vehicleNo);
-                  flash(`Selected ${t.vehicleNo}`);
-                }}
-              >
-                <strong>{t.vehicleNo}</strong>
-                <br />
-                <span>
-                  {t.serial} · {t.firstWeightKg} kg
-                </span>
-              </li>
-            ))}
-          </ul>
           <label>
             Reason code
             <select value={reason} onChange={(e) => setReason(e.target.value)}>
@@ -381,6 +424,7 @@ export default function CabinPage() {
               try {
                 if (ticketId === "") throw new Error("Select a ticket");
                 demoCancel(ticketId, reason);
+                setPhase("first");
                 refresh();
                 flash("Ticket cancelled");
               } catch (e) {
@@ -401,6 +445,7 @@ export default function CabinPage() {
                     if (ticketId === "") throw new Error("Select an on-yard ticket");
                     demoRestartFirst(ticketId);
                     setTicketId("");
+                    setPhase("first");
                     refresh();
                     flash("First weight restarted");
                   } catch (e) {
