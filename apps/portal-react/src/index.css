@@ -695,6 +695,9 @@ input:focus {
 }
 
 .record-done {
+  position: sticky;
+  top: 0.5rem;
+  z-index: 5;
   background: #ecfdf5;
   border: 2px solid #34d399;
   border-radius: var(--radius);
@@ -815,6 +818,10 @@ input:focus {
   padding: 1.25rem;
   border-left: 4px solid #3b82f6;
   text-align: center;
+}
+
+.live-card.paused {
+  border-left-color: #f59e0b;
 }
 
 .live-value {
